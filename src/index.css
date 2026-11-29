@@ -105,6 +105,17 @@ span {
   width: 230px;
 }
 
+.action-reverse {
+  width: 30px;
+}
+
+.larger {
+  line-height: 0em;
+  font-size: 1.5em;
+  margin: 0;
+  padding: 0;
+}
+
 table {
   margin-top: 5px;
   padding: 0px;

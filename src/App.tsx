@@ -4,10 +4,11 @@ import { Color } from './color';
 import { Logger, toggleLog } from './Logger';
 import {
   cartesianAdjust,
-  drawControlPoints,
   drawCurvePointCartSegments,
+  drawEndPoints,
   drawGridAndAxes,
   drawSamplePoint,
+  drawTangentHandles,
   getCanvas,
   getContext,
   getDrawConfig,
@@ -33,6 +34,7 @@ const App: Component = () => {
     createSignal<BlendFunctionIllustrationData>(new BlendFunctionIllustrationData());
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const [flip, setFlip] = createSignal(false);
   const [height, setHeight] = createSignal(0);
   const [canvasWidth, setCanvasWidth] = createSignal(0);
   const [useBlendingFunctions, setUseBlendingFunctions] = createSignal(true);
@@ -73,15 +75,26 @@ const App: Component = () => {
     ctx?.clearRect(0, 0, getCanvas().width, getCanvas().height);
     drawGridAndAxes();
 
+
+    const p0Initial = points()[0];
+    const p1Initial = points()[1];
+    const tangent0Initial = points()[2];
+    const tangent1Initial = points()[3];
+
+    let p0ToUse = p0Initial;
+    let p1ToUse = p1Initial;
+    let tangent0ToUse = tangent0Initial;
+    let tangent1ToUse = tangent1Initial;
+
     const config = getDrawConfig(Color.black, 1.0);
     config.solid = false;
 
-    const tangent0 = Vector.fromTriple(points()[2].subtract(points()[0]));
-    const tangent1 = Vector.fromTriple(points()[3].subtract(points()[1]));
+    const tangent0 = Vector.fromTriple(tangent0ToUse.subtract(p0Initial));
+    const tangent1 = Vector.fromTriple(tangent1ToUse.subtract(p1Initial));
 
     // Draw the curve using blending functions or a matrix solve
     if (useBlendingFunctions()) {
-      const splineBlended = blendSolve(points()[0], points()[1], tangent0, tangent1, uSample());
+      const splineBlended = blendSolve(p0ToUse, p1ToUse, tangent0, tangent1, uSample());
       drawCurvePointCartSegments(splineBlended[0], getDrawConfig(Color.black, 2.0));
       setBlendFunctionIllustrationData(splineBlended[1]);
       const evalPoint = splineBlended[1]?.evalAtU ?? new Point(0, 0);
@@ -89,7 +102,7 @@ const App: Component = () => {
       // Draw the red sample point at u
       drawSamplePoint(evalPoint.x, evalPoint.y);
     } else {
-      const splineMatrix = matrixSolve(points()[0], points()[1], tangent0, tangent1, uSample());
+      const splineMatrix = matrixSolve(p0ToUse, p1ToUse, tangent0, tangent1, uSample());
       setMatrixIllustrationData(splineMatrix[1]);
       drawCurvePointCartSegments(splineMatrix[0], getDrawConfig(Color.purple, 2.0));
 
@@ -100,9 +113,10 @@ const App: Component = () => {
     }
 
     // Draw control points after the curve
-    drawControlPoints(points());
-    drawCurvePointCartSegments([points()[0], points()[2]], getDrawConfig(Color.black, 0.5));
-    drawCurvePointCartSegments([points()[1], points()[3]], getDrawConfig(Color.black, 0.5));
+    drawEndPoints(p0Initial, p1Initial);
+    drawTangentHandles(tangent0Initial, tangent1Initial);
+    drawCurvePointCartSegments([p0Initial, tangent0Initial], getDrawConfig(Color.black, 0.5));
+    drawCurvePointCartSegments([p1Initial, tangent1Initial], getDrawConfig(Color.black, 0.5));
   };
 
   const pointIndexAdjust = (pos: Point) => {
@@ -138,6 +152,11 @@ const App: Component = () => {
 
   const toggleBlendingFunctionsHandler = () => {
     setUseBlendingFunctions(!useBlendingFunctions());
+    drawAllEntities();
+  };
+
+  const toggleFlipHandler = () => {
+    setFlip(!flip());
     drawAllEntities();
   };
 
@@ -225,6 +244,20 @@ const App: Component = () => {
                 onClick={toggleBlendingFunctionsHandler}
               >
                 Switch to {useBlendingFunctions() ? 'Matrix solve' : 'Blend functions'}
+              </button>
+            </div>
+
+            <div>
+              <button class="action-button action-reverse"
+              title="Reverse parameterization"
+
+                 style={{
+            'background-color': flip() ? 'lightgrey' : 'palegoldenrod',
+
+            }}
+
+              onClick={toggleFlipHandler}>
+                <span class="larger">{'\u27f3'}</span>
               </button>
             </div>
           </div>

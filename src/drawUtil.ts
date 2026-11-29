@@ -131,20 +131,26 @@ export const drawGridAndAxes = () => {
   );
 };
 
-export const drawControlPoints = (points: Point[]) => {
+export const drawEndPoints = (p0: Point, p1: Point) => {
   const canvas = getCanvas();
   const scale = getScale();
 
-  drawEndPoint(canvas.width / 2 + points[0].x * scale, canvas.height / 2 - points[0].y * scale);
-  drawEndPoint(canvas.width / 2 + points[1].x * scale, canvas.height / 2 - points[1].y * scale);
+  drawEndPoint(canvas.width / 2 + p0.x * scale, canvas.height / 2 - p0.y * scale);
+  drawEndPoint(canvas.width / 2 + p1.x * scale, canvas.height / 2 - p1.y * scale);
+};
+
+export const drawTangentHandles = (tangent0: Point, tangent1: Point) => {
+  const canvas = getCanvas();
+  const scale = getScale();
+
   drawControlPoint(
-    canvas.width / 2 + points[2].x * scale,
-    canvas.height / 2 - points[2].y * scale,
+    canvas.width / 2 + tangent0.x * scale,
+    canvas.height / 2 - tangent0.y * scale,
     Color.darkgreen
   );
   drawControlPoint(
-    canvas.width / 2 + points[3].x * scale,
-    canvas.height / 2 - points[3].y * scale,
+    canvas.width / 2 + tangent1.x * scale,
+    canvas.height / 2 - tangent1.y * scale,
     Color.blue
   );
 };
