@@ -16,7 +16,13 @@ import {
 } from './drawUtil';
 import { getMousePos, getTouchPos, matrixToRowArrays, near, round2f } from './utility';
 
-import { blendSolve, hermiteBasis4x4, hermiteConstraint4x4, matrixSolve } from './hermite';
+import {
+  blendSolve,
+  hermiteBasis4x4,
+  hermiteConstraint4x4,
+  matrixSolve,
+  reverseControlPoints,
+} from './hermite';
 import { BlendFunctionIllustrationData } from './BlendFunctionIllustrationData';
 import { MatrixIllustrationData } from './MatrixIllustrationData';
 import { Vector } from './Vector';
@@ -33,8 +39,8 @@ const App: Component = () => {
   const [blendFunctionIllustrationData, setBlendFunctionIllustrationData] =
     createSignal<BlendFunctionIllustrationData>(new BlendFunctionIllustrationData());
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [flip, setFlip] = createSignal(false);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [height, setHeight] = createSignal(0);
   const [canvasWidth, setCanvasWidth] = createSignal(0);
   const [useBlendingFunctions, setUseBlendingFunctions] = createSignal(true);
@@ -75,26 +81,20 @@ const App: Component = () => {
     ctx?.clearRect(0, 0, getCanvas().width, getCanvas().height);
     drawGridAndAxes();
 
-
-    const p0Initial = points()[0];
-    const p1Initial = points()[1];
-    const tangent0Initial = points()[2];
-    const tangent1Initial = points()[3];
-
-    let p0ToUse = p0Initial;
-    let p1ToUse = p1Initial;
-    let tangent0ToUse = tangent0Initial;
-    let tangent1ToUse = tangent1Initial;
+    const p0 = points()[0];
+    const p1 = points()[1];
+    const tangent0Handle = points()[2];
+    const tangent1Handle = points()[3];
 
     const config = getDrawConfig(Color.black, 1.0);
     config.solid = false;
 
-    const tangent0 = Vector.fromTriple(tangent0ToUse.subtract(p0Initial));
-    const tangent1 = Vector.fromTriple(tangent1ToUse.subtract(p1Initial));
+    const tangent0 = Vector.fromTriple(tangent0Handle.subtract(p0));
+    const tangent1 = Vector.fromTriple(tangent1Handle.subtract(p1));
 
     // Draw the curve using blending functions or a matrix solve
     if (useBlendingFunctions()) {
-      const splineBlended = blendSolve(p0ToUse, p1ToUse, tangent0, tangent1, uSample());
+      const splineBlended = blendSolve(p0, p1, tangent0, tangent1, uSample());
       drawCurvePointCartSegments(splineBlended[0], getDrawConfig(Color.black, 2.0));
       setBlendFunctionIllustrationData(splineBlended[1]);
       const evalPoint = splineBlended[1]?.evalAtU ?? new Point(0, 0);
@@ -102,7 +102,7 @@ const App: Component = () => {
       // Draw the red sample point at u
       drawSamplePoint(evalPoint.x, evalPoint.y);
     } else {
-      const splineMatrix = matrixSolve(p0ToUse, p1ToUse, tangent0, tangent1, uSample());
+      const splineMatrix = matrixSolve(p0, p1, tangent0, tangent1, uSample());
       setMatrixIllustrationData(splineMatrix[1]);
       drawCurvePointCartSegments(splineMatrix[0], getDrawConfig(Color.purple, 2.0));
 
@@ -113,10 +113,10 @@ const App: Component = () => {
     }
 
     // Draw control points after the curve
-    drawEndPoints(p0Initial, p1Initial);
-    drawTangentHandles(tangent0Initial, tangent1Initial);
-    drawCurvePointCartSegments([p0Initial, tangent0Initial], getDrawConfig(Color.black, 0.5));
-    drawCurvePointCartSegments([p1Initial, tangent1Initial], getDrawConfig(Color.black, 0.5));
+    drawEndPoints(p0, p1);
+    drawTangentHandles(tangent0Handle, tangent1Handle);
+    drawCurvePointCartSegments([p0, tangent0Handle], getDrawConfig(Color.black, 0.5));
+    drawCurvePointCartSegments([p1, tangent1Handle], getDrawConfig(Color.black, 0.5));
   };
 
   const pointIndexAdjust = (pos: Point) => {
@@ -147,6 +147,8 @@ const App: Component = () => {
   const resetButtonHandler = () => {
     setPoints([...standardPoints]);
     setUSample(0.5);
+    setFlip(false);
+    setUseBlendingFunctions(true);
     drawAllEntities();
   };
 
@@ -156,6 +158,7 @@ const App: Component = () => {
   };
 
   const toggleFlipHandler = () => {
+    setPoints(reverseControlPoints(points()));
     setFlip(!flip());
     drawAllEntities();
   };
@@ -211,7 +214,9 @@ const App: Component = () => {
           Drag the
           <span class="red inline">u-value</span> slider to choose a sample u-parameter. Expand the
           sections below to see intermediate calculations for that u-value and the plotted output
-          point <span class="red inline">{'\u25CF'}</span>
+          point{' '}
+          <span class="red inline">
+            {'\u25CF'}. </span> Click the <span class="larger">{'\u27f3'}</span> button to reverse the curve direction.
         </details>
       </header>
       <header class="header">
@@ -241,6 +246,12 @@ const App: Component = () => {
               <button
                 class="action-button action-switch"
                 title="Toggle blend vs matrix evaluation"
+
+                style={{
+                  'background-color': useBlendingFunctions() ? 'palegoldenrod' : 'lightgrey',
+                }}
+
+
                 onClick={toggleBlendingFunctionsHandler}
               >
                 Switch to {useBlendingFunctions() ? 'Matrix solve' : 'Blend functions'}
@@ -248,15 +259,16 @@ const App: Component = () => {
             </div>
 
             <div>
-              <button class="action-button action-reverse"
-              title="Reverse parameterization"
+              <button
+                class="action-button action-reverse"
+                title="Reverse parameterization"
 
-                 style={{
-            'background-color': flip() ? 'lightgrey' : 'palegoldenrod',
+                style={{
+                  'background-color': flip() ? 'lightgrey' : 'palegoldenrod',
+                }}
 
-            }}
-
-              onClick={toggleFlipHandler}>
+                onClick={toggleFlipHandler}
+              >
                 <span class="larger">{'\u27f3'}</span>
               </button>
             </div>

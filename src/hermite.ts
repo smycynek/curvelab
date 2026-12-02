@@ -6,6 +6,16 @@ import { MatrixIllustrationData } from './MatrixIllustrationData';
 import { BlendFunctionIllustrationData } from './BlendFunctionIllustrationData';
 import { matrixToColumnArrays } from './utility';
 
+export const reverseControlPoints = (allPoints: Point[]): Point[] => {
+  const [p0, p1, tangent0, tangent1] = allPoints;
+  return [
+    p1,
+    p0,
+    new Point(2 * p1.x - tangent1.x, 2 * p1.y - tangent1.y), // reflect the tangent around the endpoint
+    new Point(2 * p0.x - tangent0.x, 2 * p0.y - tangent0.y),
+  ];
+};
+
 // h0 // a + bx + cx^2 + dx^3
 
 // h1 // 0 + b + 2cx + 3dx^2

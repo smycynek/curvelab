@@ -4,7 +4,7 @@
 
 Copyright 2026 Steven Mycynek
 
-version: 000218
+version: 000223
 
 ## Installation
 
