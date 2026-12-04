@@ -254,7 +254,7 @@ const App: Component = () => {
 
                 onClick={toggleBlendingFunctionsHandler}
               >
-                Switch to {useBlendingFunctions() ? 'Matrix solve' : 'Blend functions'}
+                Use {useBlendingFunctions() ? 'Matrix solve' : 'Blend functions'}
               </button>
             </div>
 
