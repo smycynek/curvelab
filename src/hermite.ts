@@ -6,20 +6,8 @@ import { MatrixIllustrationData } from './MatrixIllustrationData';
 import { BlendFunctionIllustrationData } from './BlendFunctionIllustrationData';
 import { matrixToColumnArrays } from './utility';
 
-export const reverseControlPoints = (allPoints: Point[]): Point[] => {
-  const [p0, p1, tangent0, tangent1] = allPoints;
-  return [
-    p1,
-    p0,
-    new Point(2 * p1.x - tangent1.x, 2 * p1.y - tangent1.y), // reflect the tangent around the endpoint
-    new Point(2 * p0.x - tangent0.x, 2 * p0.y - tangent0.y),
-  ];
-};
-
 // h0 // a + bx + cx^2 + dx^3
-
 // h1 // 0 + b + 2cx + 3dx^2
-
 export const hermiteConstraint4x4 = matrix([
   [1, 0, 0, 0], // h00 or p(0), u = 0, so only the constant
   [1, 1, 1, 1], // h01 or p(1), u = 1, so all terms contribute
@@ -30,6 +18,61 @@ export const hermiteConstraint4x4 = matrix([
 export const hermiteBasis4x4 = inv(hermiteConstraint4x4);
 const basisColumns = matrixToColumnArrays(hermiteBasis4x4);
 
+// x(u) and y(u) as power-ascending polynomials, solved from the geometric
+// constraints (endpoints and tangents) via the Hermite basis matrix.
+const hermitePolynomials = (
+  p0: Point,
+  p1: Point,
+  pu0: Vector,
+  pu1: Vector
+): [PowerAscendingPolynomial, PowerAscendingPolynomial] => {
+  const geometricConstraintsX = matrix([p0.x, p1.x, pu0.x, pu1.x]);
+  const aX = multiply(hermiteBasis4x4, geometricConstraintsX);
+  const geometricConstraintsY = matrix([p0.y, p1.y, pu0.y, pu1.y]);
+  const aY = multiply(hermiteBasis4x4, geometricConstraintsY);
+  return [
+    new PowerAscendingPolynomial(flatten(aX).toArray() as number[]),
+    new PowerAscendingPolynomial(flatten(aY).toArray() as number[]),
+  ];
+};
+
+// Reverse endpoints, flip tangents
+export const reverseControlPoints = (allPoints: Point[]): Point[] => {
+  const [p0, p1, tangent0, tangent1] = allPoints;
+  return [
+    p1,
+    p0,
+    new Point(2 * p1.x - tangent1.x, 2 * p1.y - tangent1.y), // reflect the tangent around the endpoint
+    new Point(2 * p0.x - tangent0.x, 2 * p0.y - tangent0.y),
+  ];
+};
+
+// Create new endpoints from the ui, uj specified, create new tangents
+// from the derivative of the curve at those points
+export const subsetControlPoints = (allPoints: Point[], u_i: number, u_j: number): Point[] => {
+  const [p0, p1, tangent0, tangent1] = allPoints;
+  const pu0 = Vector.fromTriple(tangent0.subtract(p0));
+  const pu1 = Vector.fromTriple(tangent1.subtract(p1));
+
+  const [polyX, polyY] = hermitePolynomials(p0, p1, pu0, pu1); // We could have cached this, but not worth it for now.
+  const dPolyX = polyX.derivative();
+  const dPolyY = polyY.derivative();
+  const scale = u_j - u_i;
+
+  const newP0 = new Point(polyX.evaluate(u_i), polyY.evaluate(u_i));
+  const newP1 = new Point(polyX.evaluate(u_j), polyY.evaluate(u_j));
+  const newTangent0 = new Vector(dPolyX.evaluate(u_i) * scale, dPolyY.evaluate(u_i) * scale);
+  const newTangent1 = new Vector(dPolyX.evaluate(u_j) * scale, dPolyY.evaluate(u_j) * scale);
+
+  return [
+    newP0,
+    newP1,
+    new Point(newP0.x + newTangent0.x, newP0.y + newTangent0.y),
+    new Point(newP1.x + newTangent1.x, newP1.y + newTangent1.y),
+  ];
+};
+
+// We could evaluate u_i and u_j at once to avoid calculating the curve twice, but for now, it's not worth it.
 export function blendSolve(
   p0: Point,
   p1: Point,
@@ -125,6 +168,7 @@ export function blendSolve(
   ];
 }
 
+// We could evaluate u_i and u_j at once to avoid calculating the curve twice, but for now, it's not worth it.
 export function matrixSolve(
   p0: Point,
   p1: Point,
@@ -133,14 +177,7 @@ export function matrixSolve(
   uSample: number
 ): [Point[], MatrixIllustrationData] {
   const results = [];
-  const geometricConstraintsX = matrix([p0.x, p1.x, pu0.x, pu1.x]);
-  const aX = multiply(hermiteBasis4x4, geometricConstraintsX); // basis matrix * geometric constraints = algebraic coefficients
-  const geometricConstraintsY = matrix([p0.y, p1.y, pu0.y, pu1.y]);
-  const aY = multiply(hermiteBasis4x4, geometricConstraintsY);
-  const xCoefficients = flatten(aX).toArray() as number[];
-  const yCoefficients = flatten(aY).toArray() as number[];
-  const pX = new PowerAscendingPolynomial(xCoefficients);
-  const pY = new PowerAscendingPolynomial(yCoefficients);
+  const [pX, pY] = hermitePolynomials(p0, p1, pu0, pu1);
   let evalPoint = new Point(0, 0);
   let sampleFound = false;
   const totalSteps = 100;

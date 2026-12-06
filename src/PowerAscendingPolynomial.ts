@@ -13,6 +13,13 @@ export class PowerAscendingPolynomial {
     return y;
   }
 
+  // Very simple power rule derivative that works for polynomials in ascending order.
+  public derivative(): PowerAscendingPolynomial {
+    return new PowerAscendingPolynomial(
+      this.coefficients.slice(1).map((coefficient, idx) => coefficient * (idx + 1))
+    );
+  }
+
   // Create unicode chars for exponent superscripts
   private toUnicode(num: number): string {
     if (num === 2) {

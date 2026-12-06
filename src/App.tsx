@@ -22,6 +22,7 @@ import {
   hermiteConstraint4x4,
   matrixSolve,
   reverseControlPoints,
+  subsetControlPoints,
 } from './hermite';
 import { BlendFunctionIllustrationData } from './BlendFunctionIllustrationData';
 import { MatrixIllustrationData } from './MatrixIllustrationData';
@@ -30,13 +31,17 @@ import { Matrix } from './Matrix';
 import { version } from './version';
 
 const App: Component = () => {
-  const [uSample, setUSample] = createSignal(0.5);
+  const [uSampleI, setUSampleI] = createSignal(0.25);
+  const [uSampleJ, setUSampleJ] = createSignal(0.75);
   const [basisData, setBasisData] = createSignal<number[][]>([]);
   const [constraintData, setConstraintData] = createSignal<number[][]>([]);
-  const [matrixIllustrationData, setMatrixIllustrationData] = createSignal<MatrixIllustrationData>(
-    new MatrixIllustrationData()
-  );
-  const [blendFunctionIllustrationData, setBlendFunctionIllustrationData] =
+  const [matrixIllustrationDataI, setMatrixIllustrationDataI] =
+    createSignal<MatrixIllustrationData>(new MatrixIllustrationData());
+  const [matrixIllustrationDataJ, setMatrixIllustrationDataJ] =
+    createSignal<MatrixIllustrationData>(new MatrixIllustrationData());
+  const [blendFunctionIllustrationDataI, setBlendFunctionIllustrationDataI] =
+    createSignal<BlendFunctionIllustrationData>(new BlendFunctionIllustrationData());
+  const [blendFunctionIllustrationDataJ, setBlendFunctionIllustrationDataJ] =
     createSignal<BlendFunctionIllustrationData>(new BlendFunctionIllustrationData());
 
   const [flip, setFlip] = createSignal(false);
@@ -45,10 +50,14 @@ const App: Component = () => {
   const [canvasWidth, setCanvasWidth] = createSignal(0);
   const [useBlendingFunctions, setUseBlendingFunctions] = createSignal(true);
   const [pointIndex, setPointIndex] = createSignal(-1);
-
-  const standardPoints = [new Point(0, 0), new Point(4, 0), new Point(3, 3), new Point(1, -3)];
+  const [margin, setMargin] = createSignal(false);
+  const standardPoints = [new Point(-6, -4), new Point(4, 1), new Point(2, 3), new Point(4, 5)];
 
   const [points, setPoints] = createSignal([...standardPoints]);
+
+  const toggleMargin = () => {
+    setMargin(!margin());
+  };
 
   const init = async () => {
     if (getContext()) {
@@ -70,7 +79,8 @@ const App: Component = () => {
 
     getCanvas().width = chosenWidth;
     const scale = getScale();
-    getCanvas().height = chosenWidth * (2 / 3) - 2 * scale;
+    // Vertical span runs from y=-6 to y=6 grid points.
+    getCanvas().height = 12 * scale;
 
     setHeight(getCanvas().height);
     setCanvasWidth(getCanvas().width);
@@ -94,29 +104,43 @@ const App: Component = () => {
 
     // Draw the curve using blending functions or a matrix solve
     if (useBlendingFunctions()) {
-      const splineBlended = blendSolve(p0, p1, tangent0, tangent1, uSample());
-      drawCurvePointCartSegments(splineBlended[0], getDrawConfig(Color.black, 2.0));
-      setBlendFunctionIllustrationData(splineBlended[1]);
-      const evalPoint = splineBlended[1]?.evalAtU ?? new Point(0, 0);
+      const splineBlendedI = blendSolve(p0, p1, tangent0, tangent1, uSampleI());
+      drawCurvePointCartSegments(splineBlendedI[0], getDrawConfig(Color.black, 2.0));
+      setBlendFunctionIllustrationDataI(splineBlendedI[1]);
+      const evalPointI = splineBlendedI[1]?.evalAtU ?? new Point(0, 0);
 
-      // Draw the red sample point at u
-      drawSamplePoint(evalPoint.x, evalPoint.y);
+      const splineBlendedJ = blendSolve(p0, p1, tangent0, tangent1, uSampleJ());
+      setBlendFunctionIllustrationDataJ(splineBlendedJ[1]);
+      const evalPointJ = splineBlendedJ[1]?.evalAtU ?? new Point(0, 0);
+
+      // Draw the sample points at u_i (red) and u_j (gold)
+      drawSamplePoint(evalPointI.x, evalPointI.y, Color.red);
+      drawSamplePoint(evalPointJ.x, evalPointJ.y, Color.gold);
     } else {
-      const splineMatrix = matrixSolve(p0, p1, tangent0, tangent1, uSample());
-      setMatrixIllustrationData(splineMatrix[1]);
-      drawCurvePointCartSegments(splineMatrix[0], getDrawConfig(Color.purple, 2.0));
+      const splineMatrixI = matrixSolve(p0, p1, tangent0, tangent1, uSampleI());
+      setMatrixIllustrationDataI(splineMatrixI[1]);
+      drawCurvePointCartSegments(splineMatrixI[0], getDrawConfig(Color.purple, 2.0));
+      const evalPointI = splineMatrixI[1]?.evalAtU ?? new Point(0, 0);
 
-      const evalPoint = splineMatrix[1]?.evalAtU ?? new Point(0, 0);
+      const splineMatrixJ = matrixSolve(p0, p1, tangent0, tangent1, uSampleJ());
+      setMatrixIllustrationDataJ(splineMatrixJ[1]);
+      const evalPointJ = splineMatrixJ[1]?.evalAtU ?? new Point(0, 0);
 
-      // Draw the red sample point at u
-      drawSamplePoint(evalPoint.x, evalPoint.y);
+      // Draw the sample points at u_i (red) and u_j (gold)
+      drawSamplePoint(evalPointI.x, evalPointI.y, Color.red);
+      drawSamplePoint(evalPointJ.x, evalPointJ.y, Color.gold);
     }
 
     // Draw control points after the curve
     drawEndPoints(p0, p1);
-    drawTangentHandles(tangent0Handle, tangent1Handle);
-    drawCurvePointCartSegments([p0, tangent0Handle], getDrawConfig(Color.black, 0.5));
-    drawCurvePointCartSegments([p1, tangent1Handle], getDrawConfig(Color.black, 0.5));
+    drawTangentHandles(tangent0Handle, tangent1Handle, tangent0, tangent1);
+    const tangent0LineConfig = getDrawConfig(Color.darkgreen, 2.0);
+    tangent0LineConfig.solid = false;
+    const tangent1LineConfig = getDrawConfig(Color.blue, 2.0);
+    tangent1LineConfig.solid = false;
+
+    drawCurvePointCartSegments([p0, tangent0Handle], tangent0LineConfig);
+    drawCurvePointCartSegments([p1, tangent1Handle], tangent1LineConfig);
   };
 
   const pointIndexAdjust = (pos: Point) => {
@@ -146,7 +170,8 @@ const App: Component = () => {
 
   const resetButtonHandler = () => {
     setPoints([...standardPoints]);
-    setUSample(0.5);
+    setUSampleI(0.5);
+    setUSampleJ(0.8);
     setFlip(false);
     setUseBlendingFunctions(true);
     drawAllEntities();
@@ -160,6 +185,17 @@ const App: Component = () => {
   const toggleFlipHandler = () => {
     setPoints(reverseControlPoints(points()));
     setFlip(!flip());
+    drawAllEntities();
+  };
+
+  const subdivideButtonHandler = () => {
+    if (uSampleI() === uSampleJ()) {
+      Logger.warn('u_i and u_j must differ to subdivide');
+      return;
+    }
+    setPoints(subsetControlPoints(points(), uSampleI(), uSampleJ()));
+    setUSampleI(0.25);
+    setUSampleJ(0.75);
     drawAllEntities();
   };
 
@@ -203,20 +239,33 @@ const App: Component = () => {
 
   return (
     <div onMouseUp={mouseUpHandler}>
-      <header class="header">
-        <h1 title="Toggle Log" onClick={[toggleLog, null]}>
+      <header
+        onClick={[toggleMargin, null]}
+        classList={{ header: true, wide: margin(), normal: !margin() }}
+      >
+        <h1
+          class="title"
+          title="Toggle Log"
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleLog();
+          }}
+        >
           Hermite Fun
         </h1>
         <details>
-          <summary>
-            Drag black endpoints and green and blue tangent directions to shape the curve.
+          <summary onClick={(e) => e.stopPropagation()}>
+            Drag endpoints and tangents to shape the curve.
           </summary>
           Drag the
-          <span class="red inline">u-value</span> slider to choose a sample u-parameter. Expand the
-          sections below to see intermediate calculations for that u-value and the plotted output
-          point{' '}
-          <span class="red inline">
-            {'\u25CF'}. </span> Click the <span class="larger">{'\u27f3'}</span> button to reverse the curve direction.
+          <span class="red inline">u_i</span> and <span class="gold inline">u_j</span> sliders to
+          choose two sample u-parameters. Expand the sections below to see intermediate calculations
+          for the u_i value and the plotted output points <span class="red inline">{'\u25CF'}</span>
+          <span class="gold inline">{'\u25CF'}</span>. Click the{' '}
+          <span class="larger">{'\u27f3'}</span> button to reverse the curve direction. Click{' '}
+          <span class="strong">Subdivide</span> to replace the curve with just the piece between{' '}
+          <span class="red inline">u_i</span> and <span class="gold inline">u_j</span>,
+          reparameterized to run from 0 to 1.
         </details>
       </header>
       <header class="header">
@@ -248,13 +297,12 @@ const App: Component = () => {
                 title="Toggle blend vs matrix evaluation"
 
                 style={{
-                  'background-color': useBlendingFunctions() ? 'palegoldenrod' : 'lightgrey',
+                  'background-color': useBlendingFunctions() ? 'aliceblue' : 'lightgrey',
                 }}
-
 
                 onClick={toggleBlendingFunctionsHandler}
               >
-                Use {useBlendingFunctions() ? 'Matrix solve' : 'Blend functions'}
+                {useBlendingFunctions() ? 'Matrix' : 'Blend'}
               </button>
             </div>
 
@@ -264,7 +312,7 @@ const App: Component = () => {
                 title="Reverse parameterization"
 
                 style={{
-                  'background-color': flip() ? 'lightgrey' : 'palegoldenrod',
+                  'background-color': flip() ? 'lightgrey' : 'aliceblue',
                 }}
 
                 onClick={toggleFlipHandler}
@@ -272,26 +320,57 @@ const App: Component = () => {
                 <span class="larger">{'\u27f3'}</span>
               </button>
             </div>
+
+            <div>
+              <button
+                disabled={uSampleI() === uSampleJ()}
+                class="action-button action-subdivide"
+                title="Reparameterize to a new curve between u_i and u_j"
+                onClick={subdivideButtonHandler}
+              >
+                Subdivide
+              </button>
+            </div>
           </div>
 
           <details open>
-            <summary>u value</summary>
+            <summary>u values</summary>
             <table class="table-indent">
               <tbody>
                 <tr>
                   <td>
                     {' '}
-                    <span class="inline strong red aligned">u = {round2f(uSample())}</span>
+                    <span class="inline strong red aligned">u_i = {round2f(uSampleI())}</span>
                     <input
-                      class="aligned"
+                      class="aligned red"
                       type="range"
                       id="uSampleControl"
                       name="uSampleControlItem"
                       min="0"
                       max="1"
-                      value={uSample()}
+                      value={uSampleI()}
                       onInput={(e) => {
-                        setUSample(Number(e.currentTarget.value));
+                        setUSampleI(Number(e.currentTarget.value));
+                        drawAllEntities();
+                      }}
+                      step=".01"
+                    />
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    {' '}
+                    <span class="inline strong gold aligned">u_j = {round2f(uSampleJ())}</span>
+                    <input
+                      class="aligned gold"
+                      type="range"
+                      id="uSampleJControl"
+                      name="uSampleJControlItem"
+                      min="0"
+                      max="1"
+                      value={uSampleJ()}
+                      onInput={(e) => {
+                        setUSampleJ(Number(e.currentTarget.value));
                         drawAllEntities();
                       }}
                       step=".01"
@@ -368,28 +447,28 @@ const App: Component = () => {
                 <tbody>
                   <tr>
                     <td>h00</td>
-                    <td>{blendFunctionIllustrationData().h00}</td>
+                    <td>{blendFunctionIllustrationDataI().h00}</td>
                   </tr>
                   <tr>
                     <td>h01</td>
-                    <td>{blendFunctionIllustrationData().h01}</td>
+                    <td>{blendFunctionIllustrationDataI().h01}</td>
                   </tr>
                   <tr>
                     <td>h10</td>
-                    <td>{blendFunctionIllustrationData().h10}</td>
+                    <td>{blendFunctionIllustrationDataI().h10}</td>
                   </tr>
                   <tr>
                     <td>h11</td>
-                    <td>{blendFunctionIllustrationData().h11}</td>
+                    <td>{blendFunctionIllustrationDataI().h11}</td>
                   </tr>
                 </tbody>
               </table>
             </details>
             <details open>
               <summary>
-                Blending calculations at
+                Blend calculations at
                 <span class="red strong inline">
-                  u = {round2f(blendFunctionIllustrationData().uSample)}
+                  u_i = {round2f(blendFunctionIllustrationDataI().uSample)}
                 </span>
               </summary>
               <div>
@@ -398,20 +477,20 @@ const App: Component = () => {
                   <table class="table-indent">
                     <tbody>
                       <tr>
-                        <td>h00({round2f(blendFunctionIllustrationData().uSample)})</td>
-                        <td>{round2f(blendFunctionIllustrationData().h00Sample)}</td>
+                        <td>h00({round2f(blendFunctionIllustrationDataI().uSample)})</td>
+                        <td>{round2f(blendFunctionIllustrationDataI().h00Sample)}</td>
                       </tr>
                       <tr>
-                        <td>h01({round2f(blendFunctionIllustrationData().uSample)})</td>
-                        <td>{round2f(blendFunctionIllustrationData().h01Sample)}</td>
+                        <td>h01({round2f(blendFunctionIllustrationDataI().uSample)})</td>
+                        <td>{round2f(blendFunctionIllustrationDataI().h01Sample)}</td>
                       </tr>
                       <tr>
-                        <td>h10({round2f(blendFunctionIllustrationData().uSample)})</td>
-                        <td>{round2f(blendFunctionIllustrationData().h10Sample)}</td>
+                        <td>h10({round2f(blendFunctionIllustrationDataI().uSample)})</td>
+                        <td>{round2f(blendFunctionIllustrationDataI().h10Sample)}</td>
                       </tr>
                       <tr>
-                        <td>h11({round2f(blendFunctionIllustrationData().uSample)})</td>
-                        <td>{round2f(blendFunctionIllustrationData().h11Sample)}</td>
+                        <td>h11({round2f(blendFunctionIllustrationDataI().uSample)})</td>
+                        <td>{round2f(blendFunctionIllustrationDataI().h11Sample)}</td>
                       </tr>
                     </tbody>
                   </table>
@@ -421,40 +500,40 @@ const App: Component = () => {
                   <table class="table-indent">
                     <tbody>
                       <tr>
-                        <td>h00({round2f(blendFunctionIllustrationData().uSample)})*p00.x</td>
-                        <td>{round2f(blendFunctionIllustrationData().h00PointXSample)}</td>
+                        <td>h00({round2f(blendFunctionIllustrationDataI().uSample)})*p00.x</td>
+                        <td>{round2f(blendFunctionIllustrationDataI().h00PointXSample)}</td>
                       </tr>
                       <tr>
-                        <td>h01({round2f(blendFunctionIllustrationData().uSample)})*p01.x</td>
-                        <td>{round2f(blendFunctionIllustrationData().h01PointXSample)}</td>
+                        <td>h01({round2f(blendFunctionIllustrationDataI().uSample)})*p01.x</td>
+                        <td>{round2f(blendFunctionIllustrationDataI().h01PointXSample)}</td>
                       </tr>
                       <tr>
-                        <td>h10({round2f(blendFunctionIllustrationData().uSample)})*p10.x</td>
-                        <td>{round2f(blendFunctionIllustrationData().h10PointXSample)}</td>
+                        <td>h10({round2f(blendFunctionIllustrationDataI().uSample)})*p10.x</td>
+                        <td>{round2f(blendFunctionIllustrationDataI().h10PointXSample)}</td>
                       </tr>
                       <tr>
-                        <td>h11({round2f(blendFunctionIllustrationData().uSample)})*p11.x</td>
-                        <td>{round2f(blendFunctionIllustrationData().h11PointXSample)}</td>
+                        <td>h11({round2f(blendFunctionIllustrationDataI().uSample)})*p11.x</td>
+                        <td>{round2f(blendFunctionIllustrationDataI().h11PointXSample)}</td>
                       </tr>
                     </tbody>
                   </table>
                   <table class="table-indent">
                     <tbody>
                       <tr>
-                        <td>h00({round2f(blendFunctionIllustrationData().uSample)})*p00.y</td>
-                        <td>{round2f(blendFunctionIllustrationData().h00PointYSample)}</td>
+                        <td>h00({round2f(blendFunctionIllustrationDataI().uSample)})*p00.y</td>
+                        <td>{round2f(blendFunctionIllustrationDataI().h00PointYSample)}</td>
                       </tr>
                       <tr>
-                        <td>h01({round2f(blendFunctionIllustrationData().uSample)})*p01.y</td>
-                        <td>{round2f(blendFunctionIllustrationData().h01PointYSample)}</td>
+                        <td>h01({round2f(blendFunctionIllustrationDataI().uSample)})*p01.y</td>
+                        <td>{round2f(blendFunctionIllustrationDataI().h01PointYSample)}</td>
                       </tr>
                       <tr>
-                        <td>h10({round2f(blendFunctionIllustrationData().uSample)})*p10.y</td>
-                        <td>{round2f(blendFunctionIllustrationData().h10PointYSample)}</td>
+                        <td>h10({round2f(blendFunctionIllustrationDataI().uSample)})*p10.y</td>
+                        <td>{round2f(blendFunctionIllustrationDataI().h10PointYSample)}</td>
                       </tr>
                       <tr>
-                        <td>h11({round2f(blendFunctionIllustrationData().uSample)})*p11.y</td>
-                        <td>{round2f(blendFunctionIllustrationData().h11PointYSample)}</td>
+                        <td>h11({round2f(blendFunctionIllustrationDataI().uSample)})*p11.y</td>
+                        <td>{round2f(blendFunctionIllustrationDataI().h11PointYSample)}</td>
                       </tr>
                     </tbody>
                   </table>
@@ -465,12 +544,105 @@ const App: Component = () => {
                   <table class="table-indent">
                     <tbody>
                       <tr class="strong">
-                        <td class="math red">u</td>
-                        <td class="red">{round2f(uSample())}</td>
+                        <td class="math red">u_i</td>
+                        <td class="red">{round2f(uSampleI())}</td>
                       </tr>
                       <tr class="strong">
                         <td colspan="2" class="red">
-                          Output: {blendFunctionIllustrationData().evalAtU?.toString()}
+                          Output: {blendFunctionIllustrationDataI().evalAtU?.toString()}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </details>
+              </div>
+            </details>
+            <details open>
+              <summary>
+                Blend calculations at
+                <span class="gold strong inline">
+                  u_j = {round2f(blendFunctionIllustrationDataJ().uSample)}
+                </span>
+              </summary>
+              <div>
+                <details>
+                  <summary>Blend functions</summary>
+                  <table class="table-indent">
+                    <tbody>
+                      <tr>
+                        <td>h00({round2f(blendFunctionIllustrationDataJ().uSample)})</td>
+                        <td>{round2f(blendFunctionIllustrationDataJ().h00Sample)}</td>
+                      </tr>
+                      <tr>
+                        <td>h01({round2f(blendFunctionIllustrationDataJ().uSample)})</td>
+                        <td>{round2f(blendFunctionIllustrationDataJ().h01Sample)}</td>
+                      </tr>
+                      <tr>
+                        <td>h10({round2f(blendFunctionIllustrationDataJ().uSample)})</td>
+                        <td>{round2f(blendFunctionIllustrationDataJ().h10Sample)}</td>
+                      </tr>
+                      <tr>
+                        <td>h11({round2f(blendFunctionIllustrationDataJ().uSample)})</td>
+                        <td>{round2f(blendFunctionIllustrationDataJ().h11Sample)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </details>
+                <details>
+                  <summary>Blend functions * control points</summary>
+                  <table class="table-indent">
+                    <tbody>
+                      <tr>
+                        <td>h00({round2f(blendFunctionIllustrationDataJ().uSample)})*p00.x</td>
+                        <td>{round2f(blendFunctionIllustrationDataJ().h00PointXSample)}</td>
+                      </tr>
+                      <tr>
+                        <td>h01({round2f(blendFunctionIllustrationDataJ().uSample)})*p01.x</td>
+                        <td>{round2f(blendFunctionIllustrationDataJ().h01PointXSample)}</td>
+                      </tr>
+                      <tr>
+                        <td>h10({round2f(blendFunctionIllustrationDataJ().uSample)})*p10.x</td>
+                        <td>{round2f(blendFunctionIllustrationDataJ().h10PointXSample)}</td>
+                      </tr>
+                      <tr>
+                        <td>h11({round2f(blendFunctionIllustrationDataJ().uSample)})*p11.x</td>
+                        <td>{round2f(blendFunctionIllustrationDataJ().h11PointXSample)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <table class="table-indent">
+                    <tbody>
+                      <tr>
+                        <td>h00({round2f(blendFunctionIllustrationDataJ().uSample)})*p00.y</td>
+                        <td>{round2f(blendFunctionIllustrationDataJ().h00PointYSample)}</td>
+                      </tr>
+                      <tr>
+                        <td>h01({round2f(blendFunctionIllustrationDataJ().uSample)})*p01.y</td>
+                        <td>{round2f(blendFunctionIllustrationDataJ().h01PointYSample)}</td>
+                      </tr>
+                      <tr>
+                        <td>h10({round2f(blendFunctionIllustrationDataJ().uSample)})*p10.y</td>
+                        <td>{round2f(blendFunctionIllustrationDataJ().h10PointYSample)}</td>
+                      </tr>
+                      <tr>
+                        <td>h11({round2f(blendFunctionIllustrationDataJ().uSample)})*p11.y</td>
+                        <td>{round2f(blendFunctionIllustrationDataJ().h11PointYSample)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </details>
+                <details open>
+                  {' '}
+                  <summary>Final output</summary>
+                  <table class="table-indent">
+                    <tbody>
+                      <tr class="strong">
+                        <td class="math gold">u_j</td>
+                        <td class="gold">{round2f(uSampleJ())}</td>
+                      </tr>
+                      <tr class="strong">
+                        <td colspan="2" class="gold">
+                          Output: {blendFunctionIllustrationDataJ().evalAtU?.toString()}
                         </td>
                       </tr>
                     </tbody>
@@ -488,25 +660,46 @@ const App: Component = () => {
                 <tbody>
                   <tr>
                     <td>x(t)</td>
-                    <td>{matrixIllustrationData().xPolynomial}</td>
+                    <td>{matrixIllustrationDataI().xPolynomial}</td>
                   </tr>
                   <tr>
                     <td>y(t)</td>
-                    <td>{matrixIllustrationData().yPolynomial}</td>
+                    <td>{matrixIllustrationDataI().yPolynomial}</td>
                   </tr>
                   <tr class="strong">
-                    <td class="math red">u</td>
-                    <td class="red">{round2f(uSample())}</td>
+                    <td class="math red">u_i</td>
+                    <td class="red">{round2f(uSampleI())}</td>
                   </tr>
                   <tr class="strong">
                     <td colspan="2" class="red">
-                      Output: {matrixIllustrationData().evalAtU?.toString()}
+                      Output: {matrixIllustrationDataI().evalAtU?.toString()}
+                    </td>
+                  </tr>
+                  <tr class="strong">
+                    <td class="math gold">u_j</td>
+                    <td class="gold">{round2f(uSampleJ())}</td>
+                  </tr>
+                  <tr class="strong">
+                    <td colspan="2" class="gold">
+                      Output: {matrixIllustrationDataJ().evalAtU?.toString()}
                     </td>
                   </tr>
                 </tbody>
               </table>
             </details>
           </Show>
+
+          <details>
+            <summary>Subdivision</summary>
+            <table class="table-indent">
+              <tbody>
+                <tr>
+                  <td>u_j - u_i</td>
+                  <td>{round2f(uSampleJ() - uSampleI())}</td>
+                </tr>
+              </tbody>
+            </table>
+          </details>
         </div>
       </header>
       <hr class="black-rule" />

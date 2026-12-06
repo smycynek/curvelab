@@ -3,6 +3,7 @@ import { Color } from './color';
 import { Constants } from './constants';
 import { Logger } from './Logger';
 import { Point } from './Point';
+import { Vector } from './Vector';
 
 interface DrawConfig {
   color: Color;
@@ -60,18 +61,64 @@ const drawPoint = (
   ctx.stroke();
 };
 
-const drawControlPoint = (x: number, y: number, color: Color) => {
+const drawArrow = (
+  x: number, // note, screen coords; arrow is centered here
+  y: number,
+  dirX: number, // direction in screen coords (world y already flipped by caller)
+  dirY: number,
+  color: Color,
+  length: number = 28
+) => {
+  const ctx = getContext();
+  if (!ctx) {
+    Logger.warn('No drawing context');
+    return;
+  }
+  const magnitude = Math.sqrt(dirX * dirX + dirY * dirY);
+  if (magnitude === 0) {
+    return;
+  }
+  const angle = Math.atan2(dirY, dirX);
+  const tipX = x + (Math.cos(angle) * length) / 2;
+  const tipY = y + (Math.sin(angle) * length) / 2;
+  const tailX = x - (Math.cos(angle) * length) / 2;
+  const tailY = y - (Math.sin(angle) * length) / 2;
+
+  const headLength = length * 0.5;
+  const headAngle = Math.PI / 7;
+
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([]);
+
+  ctx.beginPath();
+  ctx.moveTo(tailX, tailY);
+  ctx.lineTo(tipX, tipY);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(tipX, tipY);
+  ctx.lineTo(
+    tipX - headLength * Math.cos(angle - headAngle),
+    tipY - headLength * Math.sin(angle - headAngle)
+  );
+  ctx.lineTo(
+    tipX - headLength * Math.cos(angle + headAngle),
+    tipY - headLength * Math.sin(angle + headAngle)
+  );
+  ctx.closePath();
+  ctx.fill();
+};
+
+const drawEndPoint = (x: number, y: number, color: Color) => {
   drawPoint(x, y, color, true, 5, 3);
 };
 
-const drawEndPoint = (x: number, y: number) => {
-  drawPoint(x, y, Color.black, true, 5, 3);
-};
-
-export const drawSamplePoint = (x: number, y: number) => {
+export const drawSamplePoint = (x: number, y: number, color: Color = Color.red) => {
   const scale = getScale();
   const canvas = getCanvas();
-  drawPoint(canvas.width / 2 + x * scale, canvas.height / 2 - y * scale, Color.red, false, 4, 2);
+  drawPoint(canvas.width / 2 + x * scale, canvas.height / 2 - y * scale, color, false, 4, 2);
 };
 
 const drawLine = (p1: Point, p2: Point, config: DrawConfig) => {
@@ -135,22 +182,31 @@ export const drawEndPoints = (p0: Point, p1: Point) => {
   const canvas = getCanvas();
   const scale = getScale();
 
-  drawEndPoint(canvas.width / 2 + p0.x * scale, canvas.height / 2 - p0.y * scale);
-  drawEndPoint(canvas.width / 2 + p1.x * scale, canvas.height / 2 - p1.y * scale);
+  drawEndPoint(canvas.width / 2 + p0.x * scale, canvas.height / 2 - p0.y * scale, Color.darkgreen);
+  drawEndPoint(canvas.width / 2 + p1.x * scale, canvas.height / 2 - p1.y * scale, Color.blue);
 };
 
-export const drawTangentHandles = (tangent0: Point, tangent1: Point) => {
+export const drawTangentHandles = (
+  tangent0Handle: Point,
+  tangent1Handle: Point,
+  tangent0: Vector,
+  tangent1: Vector
+) => {
   const canvas = getCanvas();
   const scale = getScale();
 
-  drawControlPoint(
-    canvas.width / 2 + tangent0.x * scale,
-    canvas.height / 2 - tangent0.y * scale,
+  drawArrow(
+    canvas.width / 2 + tangent0Handle.x * scale,
+    canvas.height / 2 - tangent0Handle.y * scale,
+    tangent0.x,
+    -tangent0.y,
     Color.darkgreen
   );
-  drawControlPoint(
-    canvas.width / 2 + tangent1.x * scale,
-    canvas.height / 2 - tangent1.y * scale,
+  drawArrow(
+    canvas.width / 2 + tangent1Handle.x * scale,
+    canvas.height / 2 - tangent1Handle.y * scale,
+    tangent1.x,
+    -tangent1.y,
     Color.blue
   );
 };
