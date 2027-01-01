@@ -12,8 +12,8 @@ export const Matrix: Component<DataInputProps> = (props) => {
     <div>
       <table class="matrix-container matrix">
         <caption>
-          <div class="strong">{props.caption()[0]}</div>
-          <div>{props.caption()[1]}</div>
+          <div class="strong datageneral">{props.caption()[0]}</div>
+          <div class="datageneral">{props.caption()[1]}</div>
         </caption>
         <For each={props.data()}>
           {(dataItem) => (

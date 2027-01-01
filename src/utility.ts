@@ -52,3 +52,10 @@ export const matrixToColumnArrays = (matrix: Matrix<MathNumericType>): number[][
 export const matrixToRowArrays = (matrix: Matrix<MathNumericType>): number[][] => {
   return matrixToColumnArrays(transpose(matrix));
 };
+
+export function getLinearTangents(startPoint: Point, endPoint: Point): Point[] {
+  const diff = endPoint.subtract(startPoint) as Point;
+  const startTangent = startPoint.add(diff) as Point;
+  const endTangent = endPoint.add(diff) as Point;
+  return [startTangent, endTangent];
+}

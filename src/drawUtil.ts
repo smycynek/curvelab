@@ -12,11 +12,13 @@ interface DrawConfig {
   canvas: HTMLCanvasElement;
   width: number;
   solid: boolean;
+  translucent: boolean;
 }
 
 export const getDrawConfig = (
   color: Color,
   width: number,
+  isSolid: boolean,
   offset: Point = new Point(0, 0)
 ): DrawConfig => {
   return {
@@ -25,7 +27,8 @@ export const getDrawConfig = (
     scale: getScale(),
     offset: offset,
     width: width,
-    solid: true,
+    solid: isSolid,
+    translucent: false,
   };
 };
 
@@ -81,21 +84,14 @@ const drawArrow = (
   const angle = Math.atan2(dirY, dirX);
   const tipX = x + (Math.cos(angle) * length) / 2;
   const tipY = y + (Math.sin(angle) * length) / 2;
-  const tailX = x - (Math.cos(angle) * length) / 2;
-  const tailY = y - (Math.sin(angle) * length) / 2;
 
   const headLength = length * 0.5;
   const headAngle = Math.PI / 7;
 
   ctx.strokeStyle = color;
   ctx.fillStyle = color;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1;
   ctx.setLineDash([]);
-
-  ctx.beginPath();
-  ctx.moveTo(tailX, tailY);
-  ctx.lineTo(tipX, tipY);
-  ctx.stroke();
 
   ctx.beginPath();
   ctx.moveTo(tipX, tipY);
@@ -170,11 +166,11 @@ export const drawGridAndAxes = () => {
   }
   drawCurvePointCartSegments(
     [new Point(0, -100), new Point(0, 100)],
-    getDrawConfig(Color.black, 1)
+    getDrawConfig(Color.black, 1, true)
   );
   drawCurvePointCartSegments(
     [new Point(-100, 0), new Point(100, 0)],
-    getDrawConfig(Color.black, 1)
+    getDrawConfig(Color.black, 1, true)
   );
 };
 
@@ -190,7 +186,10 @@ export const drawTangentHandles = (
   tangent0Handle: Point,
   tangent1Handle: Point,
   tangent0: Vector,
-  tangent1: Vector
+  tangent1: Vector,
+  color0: Color,
+  color1: Color,
+  length: number
 ) => {
   const canvas = getCanvas();
   const scale = getScale();
@@ -200,13 +199,15 @@ export const drawTangentHandles = (
     canvas.height / 2 - tangent0Handle.y * scale,
     tangent0.x,
     -tangent0.y,
-    Color.darkgreen
+    color0,
+    length
   );
   drawArrow(
     canvas.width / 2 + tangent1Handle.x * scale,
     canvas.height / 2 - tangent1Handle.y * scale,
     tangent1.x,
     -tangent1.y,
-    Color.blue
+    color1,
+    length
   );
 };

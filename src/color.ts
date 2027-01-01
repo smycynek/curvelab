@@ -11,4 +11,6 @@ export enum Color {
   darkred = 'rgb(139,0,0)',
   gold = 'rgb(218,165,32)',
   transparent = 'rgba(0,0,0,0)',
+  transGreen = 'rgba(0,100,0, 0.3)',
+  transBlue = 'rgba(0,0,255, 0.3)',
 }
